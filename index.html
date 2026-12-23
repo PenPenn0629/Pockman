@@ -1,0 +1,1118 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ポックマン</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 15px 10px;
+  background: #050510;
+  color: white;
+  font-family: "Courier New", monospace;
+  text-align: center;
+}
+
+.container {
+  max-width: 520px;
+  margin: auto;
+}
+
+h1 {
+  color: #ffe600;
+  font-size: 42px;
+  text-shadow: 3px 3px #ff7700;
+  margin: 5px;
+}
+
+.subtitle {
+  color: #aaaaff;
+  font-size: 13px;
+}
+
+.panel {
+  background: #17172f;
+  border: 2px solid #3434aa;
+  padding: 14px;
+  margin: 15px 0;
+  border-radius: 8px;
+}
+
+input {
+  width: 68%;
+  padding: 11px;
+  font-size: 15px;
+  background: #080818;
+  color: white;
+  border: 2px solid #5555bb;
+  border-radius: 4px;
+}
+
+button {
+  background: #ffe600;
+  color: #111;
+  border: 0;
+  padding: 10px 14px;
+  font-weight: bold;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 4px;
+}
+
+button:hover {
+  background: #ffae00;
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: auto;
+  background: black;
+  border: 4px solid #3535ff;
+  image-rendering: pixelated;
+}
+
+.info {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 4px;
+  background: #17172f;
+  border: 2px solid #3535a0;
+  color: #ffe600;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+#message {
+  min-height: 25px;
+  color: #ffe600;
+  font-weight: bold;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 55px 55px 55px;
+  grid-template-rows: 45px 45px;
+  justify-content: center;
+  gap: 5px;
+  margin: 15px;
+}
+
+.controls button {
+  font-size: 20px;
+  padding: 5px;
+  touch-action: none;
+}
+
+.up { grid-column: 2; grid-row: 1; }
+.left { grid-column: 1; grid-row: 2; }
+.down { grid-column: 2; grid-row: 2; }
+.right { grid-column: 3; grid-row: 2; }
+
+ul {
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #252545;
+  padding: 10px;
+  margin: 7px 0;
+  border: 1px solid #444477;
+}
+
+li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+li.done span {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+.delete {
+  background: #ff4444;
+  color: white;
+}
+
+.small {
+  color: #aaaacc;
+  font-size: 12px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>ポックマン</h1>
+<p class="subtitle">★ CLASSIC MAZE GAME ★</p>
+
+<section class="panel">
+  <h3>GAME START</h3>
+  <input id="gameWord" placeholder="敵になる言葉を入力">
+  <button id="startButton">START</button>
+  <p class="small">入力した言葉が敵になるよ！</p>
+</section>
+
+<div class="info">
+  <span>★ <span id="score">0</span>点</span>
+  <span>TIME <span id="time">30</span></span>
+  <span>ENEMY <span id="enemyCount">0</span></span>
+</div>
+
+<canvas id="gameCanvas" width="480" height="320"></canvas>
+
+<p id="message">STARTボタンを押してね！</p>
+
+<div class="controls">
+  <button class="up" data-direction="up">▲</button>
+  <button class="left" data-direction="left">◀</button>
+  <button class="down" data-direction="down">▼</button>
+  <button class="right" data-direction="right">▶</button>
+</div>
+
+<p class="small">矢印キーでも操作できるよ！</p>
+
+<section class="panel">
+  <h3>TO DO LIST</h3>
+  <input id="todoInput" placeholder="やることを入力">
+  <button id="addButton">追加</button>
+  <p>残り <span id="remaining">0</span>件 / 全体 <span id="total">0</span>件</p>
+  <ul id="todoList"></ul>
+</section>
+
+</div>
+
+<script>
+
+// ==================================
+// 基本設定
+// ==================================
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 32;
+const COLS = 15;
+const ROWS = 10;
+
+const GAME_TIME = 30;
+const ENEMY_INTERVAL = 7;
+const MAX_ENEMIES = 5;
+
+const PLAYER_SPEED = 115;
+const ENEMY_SPEED = 75;
+
+const maze = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,1],
+  [1,0,1,0,1,0,1,1,1,0,1,0,1,0,1],
+  [1,0,1,0,0,0,0,0,1,0,0,0,1,0,1],
+  [1,0,1,1,1,1,1,0,1,1,1,0,1,0,1],
+  [1,0,0,0,0,0,1,0,0,0,0,0,1,0,1],
+  [1,1,1,0,1,0,1,1,1,1,1,0,1,0,1],
+  [1,0,0,0,1,0,0,0,0,0,1,0,0,0,1],
+  [1,0,1,0,0,0,1,1,1,0,0,0,1,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const directions = {
+  up:    {x: 0, y: -1, angle: -Math.PI / 2},
+  down:  {x: 0, y: 1, angle: Math.PI / 2},
+  left:  {x: -1, y: 0, angle: Math.PI},
+  right: {x: 1, y: 0, angle: 0}
+};
+
+let player;
+let enemies = [];
+let items = [];
+
+let score = 0;
+let elapsed = 0;
+let timeLeft = GAME_TIME;
+
+let gameRunning = false;
+let gameWord = "";
+
+let wantedDirection = null;
+let animationId = null;
+let lastTime = 0;
+let powerTime = 0;
+let animationTime = 0;
+
+
+// ==================================
+// ToDoリスト
+// ==================================
+
+let todos = [];
+
+try {
+  todos = JSON.parse(localStorage.getItem("myTodos")) || [];
+  if (!Array.isArray(todos)) todos = [];
+} catch {
+  todos = [];
+}
+
+function saveTodos() {
+  localStorage.setItem("myTodos", JSON.stringify(todos));
+}
+
+function renderTodos() {
+  const list = document.getElementById("todoList");
+  list.textContent = "";
+
+  let remaining = 0;
+
+  todos.forEach((todo, index) => {
+    if (!todo.done) remaining++;
+
+    const li = document.createElement("li");
+
+    if (todo.done) li.classList.add("done");
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = todo.done;
+
+    checkbox.addEventListener("change", () => {
+      todos[index].done = checkbox.checked;
+      saveTodos();
+      renderTodos();
+    });
+
+    const span = document.createElement("span");
+    span.textContent = todo.text;
+
+    const deleteButton = document.createElement("button");
+    deleteButton.textContent = "削除";
+    deleteButton.className = "delete";
+
+    deleteButton.addEventListener("click", () => {
+      todos.splice(index, 1);
+      saveTodos();
+      renderTodos();
+    });
+
+    li.append(checkbox, span, deleteButton);
+    list.appendChild(li);
+  });
+
+  document.getElementById("remaining").textContent = remaining;
+  document.getElementById("total").textContent = todos.length;
+}
+
+function addTodo(text) {
+  const value = text.trim();
+  if (!value) return;
+
+  todos.push({
+    text: value,
+    done: false
+  });
+
+  saveTodos();
+  renderTodos();
+}
+
+document.getElementById("addButton").addEventListener("click", () => {
+  const input = document.getElementById("todoInput");
+  addTodo(input.value);
+  input.value = "";
+  input.focus();
+});
+
+document.getElementById("todoInput").addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    document.getElementById("addButton").click();
+  }
+});
+
+renderTodos();
+
+
+// ==================================
+// 迷路の判定
+// ==================================
+
+function isWall(col, row) {
+  if (row < 0 || row >= ROWS || col < 0 || col >= COLS) {
+    return true;
+  }
+  return maze[row][col] === 1;
+}
+
+function tileCenter(col, row) {
+  return {
+    x: col * TILE + TILE / 2,
+    y: row * TILE + TILE / 2
+  };
+}
+
+function getTile(x, y) {
+  return {
+    col: Math.floor(x / TILE),
+    row: Math.floor(y / TILE)
+  };
+}
+
+// 円と壁の当たり判定
+function circleHitsWall(x, y, radius) {
+  const minCol = Math.floor((x - radius) / TILE);
+  const maxCol = Math.floor((x + radius) / TILE);
+  const minRow = Math.floor((y - radius) / TILE);
+  const maxRow = Math.floor((y + radius) / TILE);
+
+  for (let row = minRow; row <= maxRow; row++) {
+    for (let col = minCol; col <= maxCol; col++) {
+      if (!isWall(col, row)) continue;
+
+      const left = col * TILE;
+      const top = row * TILE;
+
+      const nearestX = Math.max(left, Math.min(x, left + TILE));
+      const nearestY = Math.max(top, Math.min(y, top + TILE));
+
+      const dx = x - nearestX;
+      const dy = y - nearestY;
+
+      if (dx * dx + dy * dy < radius * radius) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+
+// ==================================
+// キャラクターの移動
+// ==================================
+
+function moveCharacter(character, dx, dy) {
+  const distance = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(distance / 3));
+
+  for (let i = 0; i < steps; i++) {
+    const sx = dx / steps;
+    const sy = dy / steps;
+
+    if (!circleHitsWall(
+      character.x + sx,
+      character.y,
+      character.radius
+    )) {
+      character.x += sx;
+    }
+
+    if (!circleHitsWall(
+      character.x,
+      character.y + sy,
+      character.radius
+    )) {
+      character.y += sy;
+    }
+  }
+}
+
+
+// ==================================
+// BFSで敵の進路を探す
+// ==================================
+
+function findNextStep(start, goal) {
+  const queue = [start];
+  const visited = new Set();
+  const firstSteps = new Map();
+
+  const key = (row, col) => `${row},${col}`;
+
+  visited.add(key(start.row, start.col));
+
+  const moves = [
+    {row: -1, col: 0},
+    {row: 1, col: 0},
+    {row: 0, col: -1},
+    {row: 0, col: 1}
+  ];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (current.row === goal.row && current.col === goal.col) {
+      return firstSteps.get(key(current.row, current.col)) || null;
+    }
+
+    for (const move of moves) {
+      const next = {
+        row: current.row + move.row,
+        col: current.col + move.col
+      };
+
+      const nextKey = key(next.row, next.col);
+
+      if (isWall(next.col, next.row)) continue;
+      if (visited.has(nextKey)) continue;
+
+      visited.add(nextKey);
+
+      const firstStep =
+        current.row === start.row && current.col === start.col
+          ? next
+          : firstSteps.get(key(current.row, current.col));
+
+      firstSteps.set(nextKey, firstStep);
+      queue.push(next);
+    }
+  }
+
+  return null;
+}
+
+
+// ==================================
+// プレイヤーと敵を作る
+// ==================================
+
+function createEnemy(row, col) {
+  const pos = tileCenter(col, row);
+
+  return {
+    x: pos.x,
+    y: pos.y,
+    radius: 10,
+    speed: ENEMY_SPEED,
+    color: ["#ff3333", "#ff9933", "#ff55cc", "#33ddff", "#88ff55"][
+      enemies.length % 5
+    ],
+    target: null,
+    direction: {x: 0, y: 0}
+  };
+}
+
+const enemySpawnPoints = [
+  {row: 1, col: 13},
+  {row: 7, col: 1},
+  {row: 5, col: 9},
+  {row: 8, col: 3}
+];
+
+
+// ==================================
+// アイテムを置く
+// ==================================
+
+function createItems() {
+  items = [];
+
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (isWall(col, row)) continue;
+      if (row === 1 && col === 1) continue;
+
+      const pos = tileCenter(col, row);
+
+      // 一定の場所に大きなパワーエサを置く
+      const isPower = (row * 3 + col) % 13 === 0;
+
+      const isCandy = !isPower && (row * 3 + col) % 11 === 0;
+
+      items.push({
+        x: pos.x,
+        y: pos.y,
+        type: isPower ? "power" : isCandy ? "candy" : "dot",
+        points: isPower ? 100 : isCandy ? 50 : 10
+      });
+    }
+  }
+}
+
+
+// ==================================
+// ゲーム開始
+// ==================================
+
+function startGame() {
+  const input = document.getElementById("gameWord");
+  const word = input.value.trim();
+
+  if (!word) {
+    document.getElementById("message").textContent =
+      "敵になる言葉を入力してね！";
+    return;
+  }
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+  }
+
+  gameWord = word;
+  score = 0;
+  elapsed = 0;
+  timeLeft = GAME_TIME;
+  powerTime = 0;
+  animationTime = 0;
+
+  const playerPos = tileCenter(1, 1);
+
+  player = {
+    x: playerPos.x,
+    y: playerPos.y,
+    radius: 10,
+    speed: PLAYER_SPEED,
+    direction: {x: 1, y: 0},
+    wantedDirection: null
+  };
+
+  enemies = [];
+  enemies.push(createEnemy(8, 13));
+
+  createItems();
+
+  wantedDirection = null;
+  gameRunning = true;
+  lastTime = 0;
+
+  document.getElementById("message").textContent =
+    "エサを集めて敵から逃げよう！";
+
+  updateInfo();
+  draw();
+
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+document.getElementById("startButton").addEventListener("click", startGame);
+
+document.getElementById("gameWord").addEventListener("keydown", event => {
+  if (event.key === "Enter") startGame();
+});
+
+
+// ==================================
+// 操作
+// ==================================
+
+function setDirection(direction) {
+  wantedDirection = directions[direction];
+}
+
+document.addEventListener("keydown", event => {
+  const keyMap = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right"
+  };
+
+  if (keyMap[event.key]) {
+    event.preventDefault();
+    setDirection(keyMap[event.key]);
+  }
+});
+
+document.querySelectorAll(".controls button").forEach(button => {
+  const direction = button.dataset.direction;
+
+  button.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    setDirection(direction);
+  });
+});
+
+
+// ==================================
+// プレイヤーの移動
+// ==================================
+
+function updatePlayer(dt) {
+  if (wantedDirection) {
+    // 進行方向を変える前に壁を確認
+    const testDistance = 5;
+
+    const canTurn = !circleHitsWall(
+      player.x + wantedDirection.x * testDistance,
+      player.y + wantedDirection.y * testDistance,
+      player.radius
+    );
+
+    if (canTurn) {
+      player.direction = wantedDirection;
+    }
+  }
+
+  const dx = player.direction.x * player.speed * dt;
+  const dy = player.direction.y * player.speed * dt;
+
+  moveCharacter(player, dx, dy);
+}
+
+
+// ==================================
+// 敵の移動
+// ==================================
+
+function updateEnemy(enemy, dt) {
+  const tile = getTile(enemy.x, enemy.y);
+  const center = tileCenter(tile.col, tile.row);
+
+  const distanceFromCenter = Math.hypot(
+    enemy.x - center.x,
+    enemy.y - center.y
+  );
+
+  // マスの中心に着いたら次の道を決める
+  if (distanceFromCenter < 2) {
+    enemy.x = center.x;
+    enemy.y = center.y;
+
+    const playerTile = getTile(player.x, player.y);
+
+    let next = findNextStep(tile, playerTile);
+
+    if (!next) {
+      const options = [
+        {row: tile.row - 1, col: tile.col},
+        {row: tile.row + 1, col: tile.col},
+        {row: tile.row, col: tile.col - 1},
+        {row: tile.row, col: tile.col + 1}
+      ].filter(pos => !isWall(pos.col, pos.row));
+
+      if (options.length > 0) {
+        next = options[Math.floor(Math.random() * options.length)];
+      }
+    }
+
+    if (next) {
+      const target = tileCenter(next.col, next.row);
+
+      enemy.direction = {
+        x: Math.sign(target.x - enemy.x),
+        y: Math.sign(target.y - enemy.y)
+      };
+
+      enemy.target = target;
+    }
+  }
+
+  if (enemy.target) {
+    const dx = enemy.direction.x * enemy.speed * dt;
+    const dy = enemy.direction.y * enemy.speed * dt;
+
+    moveCharacter(enemy, dx, dy);
+
+    // 目標に着いたら正確に中心に合わせる
+    if (
+      Math.hypot(
+        enemy.x - enemy.target.x,
+        enemy.y - enemy.target.y
+      ) < 2
+    ) {
+      enemy.x = enemy.target.x;
+      enemy.y = enemy.target.y;
+    }
+  }
+}
+
+
+// ==================================
+// 敵を増やす
+// ==================================
+
+function spawnEnemies() {
+  const shouldHave = Math.min(
+    MAX_ENEMIES,
+    1 + Math.floor(elapsed / ENEMY_INTERVAL)
+  );
+
+  while (enemies.length < shouldHave) {
+    const point = enemySpawnPoints[enemies.length - 1];
+
+    if (!point) break;
+
+    const pos = tileCenter(point.col, point.row);
+
+    const distance = Math.hypot(
+      player.x - pos.x,
+      player.y - pos.y
+    );
+
+    if (distance < TILE * 3) break;
+
+    enemies.push(createEnemy(point.row, point.col));
+  }
+}
+
+
+// ==================================
+// アイテムを拾う
+// ==================================
+
+function collectItems() {
+  items = items.filter(item => {
+    const distance = Math.hypot(
+      player.x - item.x,
+      player.y - item.y
+    );
+
+    if (distance < player.radius + 7) {
+      score += item.points;
+
+      if (item.type === "power") {
+        powerTime = 6;
+      }
+
+      return false;
+    }
+
+    return true;
+  });
+}
+
+
+// ==================================
+// 敵との接触
+// ==================================
+
+function checkCollision() {
+  for (const enemy of enemies) {
+    const distance = Math.hypot(
+      player.x - enemy.x,
+      player.y - enemy.y
+    );
+
+    if (distance < player.radius + enemy.radius) {
+      if (powerTime > 0) {
+        // パワーエサ中は敵をスタート地点へ戻す
+        const point = enemySpawnPoints[
+          Math.max(0, enemies.indexOf(enemy) - 1)
+        ];
+
+        const pos = tileCenter(point.col, point.row);
+
+        enemy.x = pos.x;
+        enemy.y = pos.y;
+        enemy.target = null;
+      } else {
+        finishGame(false);
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+
+// ==================================
+// アイテム・敵・プレイヤーの更新
+// ==================================
+
+function update(dt) {
+  elapsed += dt;
+  timeLeft = Math.max(0, GAME_TIME - elapsed);
+  animationTime += dt;
+
+  if (powerTime > 0) {
+    powerTime = Math.max(0, powerTime - dt);
+  }
+
+  updatePlayer(dt);
+
+  enemies.forEach(enemy => {
+    updateEnemy(enemy, dt);
+  });
+
+  collectItems();
+
+  if (checkCollision()) return;
+
+  spawnEnemies();
+
+  if (checkCollision()) return;
+
+  if (timeLeft <= 0) {
+    finishGame(true);
+  }
+
+  updateInfo();
+}
+
+
+// ==================================
+// 迷路を描く
+// ==================================
+
+function drawMaze() {
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (maze[row][col] === 1) {
+        ctx.fillStyle = "#101080";
+        ctx.fillRect(
+          col * TILE,
+          row * TILE,
+          TILE,
+          TILE
+        );
+
+        ctx.strokeStyle = "#4444ff";
+        ctx.lineWidth = 2;
+
+        ctx.strokeRect(
+          col * TILE + 3,
+          row * TILE + 3,
+          TILE - 6,
+          TILE - 6
+        );
+      }
+    }
+  }
+}
+
+
+// ==================================
+// エサを描く
+// ==================================
+
+function drawItems() {
+  items.forEach(item => {
+    if (item.type === "dot") {
+      ctx.beginPath();
+      ctx.fillStyle = "#ffe6a0";
+      ctx.arc(item.x, item.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (item.type === "candy") {
+      ctx.fillStyle = "#ff66bb";
+      ctx.fillRect(item.x - 6, item.y - 5, 12, 10);
+
+      ctx.fillStyle = "white";
+      ctx.fillRect(item.x - 2, item.y - 5, 4, 10);
+    }
+
+    if (item.type === "power") {
+      ctx.beginPath();
+      ctx.fillStyle = "#ffffff";
+      ctx.arc(
+        item.x,
+        item.y,
+        7 + Math.sin(animationTime * 6) * 1.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+  });
+}
+
+
+// ==================================
+// ポックマンを描く
+// ==================================
+
+function drawPlayer() {
+  const mouth = 0.18 + Math.abs(Math.sin(animationTime * 12)) * 0.35;
+
+  let angle = 0;
+
+  if (player.direction.x === -1) angle = Math.PI;
+  if (player.direction.y === -1) angle = -Math.PI / 2;
+  if (player.direction.y === 1) angle = Math.PI / 2;
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(angle);
+
+  ctx.beginPath();
+  ctx.fillStyle = "#ffe600";
+
+  ctx.moveTo(0, 0);
+  ctx.arc(
+    0,
+    0,
+    player.radius,
+    mouth,
+    Math.PI * 2 - mouth
+  );
+
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+
+// ==================================
+// おばけを描く
+// ==================================
+
+function drawGhost(enemy) {
+  const x = enemy.x;
+  const y = enemy.y;
+
+  const frightened = powerTime > 0;
+
+  const color = frightened
+    ? (powerTime < 2 && Math.floor(animationTime * 8) % 2 === 0
+        ? "white"
+        : "#2222ff")
+    : enemy.color;
+
+  ctx.fillStyle = color;
+
+  // おばけの上半分
+  ctx.beginPath();
+  ctx.arc(x, y - 2, 10, Math.PI, 0);
+  ctx.lineTo(x + 10, y + 9);
+  ctx.lineTo(x + 5, y + 5);
+  ctx.lineTo(x, y + 9);
+  ctx.lineTo(x - 5, y + 5);
+  ctx.lineTo(x - 10, y + 9);
+  ctx.closePath();
+  ctx.fill();
+
+  // 目
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.ellipse(x - 4, y - 2, 3, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 4, y - 2, 3, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#111";
+  ctx.fillRect(x - 5, y - 2, 2, 3);
+  ctx.fillRect(x + 3, y - 2, 2, 3);
+
+  // 敵の言葉
+  ctx.fillStyle = "white";
+  ctx.font = "bold 8px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(gameWord.slice(0, 3), x, y + 20);
+}
+
+function drawEnemies() {
+  enemies.forEach(drawGhost);
+}
+
+
+// ==================================
+// 全体を描く
+// ==================================
+
+function draw() {
+  drawMaze();
+
+  if (!player) return;
+
+  drawItems();
+  drawPlayer();
+  drawEnemies();
+
+  if (powerTime > 0) {
+    ctx.fillStyle = "#66aaff";
+    ctx.font = "bold 12px Courier New";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "POWER!",
+      canvas.width / 2,
+      15
+    );
+  }
+}
+
+
+// ==================================
+// 情報表示
+// ==================================
+
+function updateInfo() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("time").textContent = Math.ceil(timeLeft);
+  document.getElementById("enemyCount").textContent = enemies.length;
+}
+
+
+// ==================================
+// ゲーム終了
+// ==================================
+
+function finishGame(won) {
+  if (!gameRunning) return;
+
+  gameRunning = false;
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  if (won) {
+    document.getElementById("message").textContent =
+      `CLEAR! ${score}点！「${gameWord}」をToDoに追加したよ！`;
+
+    addTodo(gameWord);
+  } else {
+    document.getElementById("message").textContent =
+      `GAME OVER! 最終スコア：${score}点`;
+  }
+}
+
+
+// ==================================
+// メインループ
+// ==================================
+
+function gameLoop(timestamp) {
+  if (!gameRunning) return;
+
+  if (!lastTime) lastTime = timestamp;
+
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.04);
+  lastTime = timestamp;
+
+  update(dt);
+  draw();
+
+  if (gameRunning) {
+    animationId = requestAnimationFrame(gameLoop);
+  }
+}
+
+
+// ==================================
+// 最初の画面
+// ==================================
+
+ctx.fillStyle = "black";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+ctx.fillStyle = "#ffe600";
+ctx.font = "bold 32px Courier New";
+ctx.textAlign = "center";
+ctx.fillText("POCK MAN", 240, 140);
+
+ctx.fillStyle = "white";
+ctx.font = "14px Courier New";
+ctx.fillText("PRESS START!", 240, 180);
+
+</script>
+</body>
+</html>
